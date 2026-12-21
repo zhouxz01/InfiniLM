@@ -53,69 +53,57 @@ bool ShouldUseVisionFlashAttn(infini::ops::Device::Type dev_type,
     if (IsNineToothedDisabled() || attention_mask.has_value() || batch_size == 0) {
         return false;
     }
-    if (q->dtype() != infini::ops::DataType::kBFloat16 &&
-        q->dtype() != infini::ops::DataType::kFloat16) {
+    if (q->dtype() != infini::ops::DataType::kBFloat16 && q->dtype() != infini::ops::DataType::kFloat16) {
         return false;
     }
-    if (reinterpret_cast<uintptr_t>(q->data()) % 16 != 0 ||
-        reinterpret_cast<uintptr_t>(k->data()) % 16 != 0 ||
-        reinterpret_cast<uintptr_t>(v->data()) % 16 != 0) {
+    if (reinterpret_cast<uintptr_t>(q->data()) % 16 != 0 || reinterpret_cast<uintptr_t>(k->data()) % 16 != 0 || reinterpret_cast<uintptr_t>(v->data()) % 16 != 0) {
         return false;
     }
 
-    const bool general_dense_shape =
-        seq_len >= 64 && head_dim > 0 && head_dim <= 256 && head_dim % 8 == 0;
-    const bool siglip_dense_shape =
-        seq_len >= 256 && num_heads == 16 && head_dim == 72;
+    const bool general_dense_shape = seq_len >= 64 && head_dim > 0 && head_dim <= 256 && head_dim % 8 == 0;
+    const bool siglip_dense_shape = seq_len >= 256 && num_heads == 16 && head_dim == 72;
 
     using DeviceType = infini::ops::Device::Type;
     switch (dev_type) {
     case DeviceType::kNvidia: {
-        static const bool ready =
-            HasActiveSlot(
-                infini::ops::FlashAttnWithKvcache::active_implementation_indices(DeviceType::kNvidia),
-                0) &&
-            HasNineToothedAdd(DeviceType::kNvidia);
+        static const bool ready = HasActiveSlot(
+                                      infini::ops::FlashAttnWithKvcache::active_implementation_indices(DeviceType::kNvidia),
+                                      0)
+                               && HasNineToothedAdd(DeviceType::kNvidia);
         return ready && general_dense_shape;
     }
     case DeviceType::kAscend: {
-        static const bool ready =
-            HasActiveSlot(
-                infini::ops::FlashAttnWithKvcache::active_implementation_indices(DeviceType::kAscend),
-                0) &&
-            HasNineToothedAdd(DeviceType::kAscend);
+        static const bool ready = HasActiveSlot(
+                                      infini::ops::FlashAttnWithKvcache::active_implementation_indices(DeviceType::kAscend),
+                                      0)
+                               && HasNineToothedAdd(DeviceType::kAscend);
         return ready && seq_len > 0;
     }
     case DeviceType::kMetax: {
-        static const bool ready =
-            HasActiveSlot(
-                infini::ops::FlashAttnWithKvcache::active_implementation_indices(DeviceType::kMetax),
-                16) &&
-            HasNineToothedAdd(DeviceType::kMetax);
+        static const bool ready = HasActiveSlot(
+                                      infini::ops::FlashAttnWithKvcache::active_implementation_indices(DeviceType::kMetax),
+                                      16)
+                               && HasNineToothedAdd(DeviceType::kMetax);
         return ready && general_dense_shape;
     }
     case DeviceType::kHygon: {
         static const bool ready = [] {
-            const auto slots =
-                infini::ops::FlashAttnWithKvcache::active_implementation_indices(DeviceType::kHygon);
+            const auto slots = infini::ops::FlashAttnWithKvcache::active_implementation_indices(DeviceType::kHygon);
             // Slot 9 only implements paged decode; dense vision FA requires a non-9 provider (slot 16).
-            return std::any_of(slots.begin(), slots.end(), [](auto idx) { return idx != 9; }) &&
-                   HasNineToothedAdd(DeviceType::kHygon);
+            return std::any_of(slots.begin(), slots.end(), [](auto idx) { return idx != 9; }) && HasNineToothedAdd(DeviceType::kHygon);
         }();
         return ready && general_dense_shape;
     }
     case DeviceType::kIluvatar: {
-        static const bool ready =
-            HasActiveSlot(
-                infini::ops::FlashAttnWithKvcache::active_implementation_indices(DeviceType::kIluvatar),
-                9);
+        static const bool ready = HasActiveSlot(
+            infini::ops::FlashAttnWithKvcache::active_implementation_indices(DeviceType::kIluvatar),
+            9);
         return ready && siglip_dense_shape;
     }
     case DeviceType::kMoore: {
-        static const bool ready =
-            HasActiveSlot(
-                infini::ops::FlashAttnWithKvcache::active_implementation_indices(DeviceType::kMoore),
-                9);
+        static const bool ready = HasActiveSlot(
+            infini::ops::FlashAttnWithKvcache::active_implementation_indices(DeviceType::kMoore),
+            9);
         return ready && siglip_dense_shape;
     }
     default:
